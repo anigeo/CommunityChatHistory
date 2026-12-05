@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: Community Chat History
+## Category: Chat
+## IconTexture: Interface\Icons\INV_Misc_Book_09
+## Notes: Loads recent Guild & Communities channel history into subscribed chat tabs.
+## Version: 1.2.1
+## SavedVariablesPerCharacter: CommunityChatHistoryDB
+
+CommunityChatHistory.lua
+Settings.lua
