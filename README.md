@@ -22,7 +22,7 @@ For a bug report, include whether you logged in fresh or reloaded, which tab and
 
 - [CommunityChatHistory.lua](CommunityChatHistory.lua) handles tab subscriptions, server requests, retry timing, formatting, and replay. Start with `loadClubHistory` for missing server data, `refillTab` for per-stream completion, or `insertHistory` for ordering and duplicates.
 - [Settings.lua](Settings.lua) implements the automatic-restore checkbox, manual refresh, per-tab status, and diagnostics.
-- [CommunityChatHistory.toc](CommunityChatHistory.toc) defines load order and the per-character saved variable `CommunityChatHistoryDB`. Optional Community Chat Links hooks can restore a locally saved linked draft when its server message ID matches.
+- [CommunityChatHistory.toc](CommunityChatHistory.toc) defines load order and the per-character saved variable `CommunityChatHistoryDB`. Optional Community Chat Links hooks can restore a locally saved linked draft when its server message ID matches. With Links 0.10.0 and History 1.3.0, a later peer-cache reply can also update an already restored row in place. Peers serving cached links only need Links.
 
 Keep stream identity and full timestamps when merging late batches. Preserve live rows and their metadata during backfill. A stream’s seen-ID set must survive manual refresh. Only one delayed retry should be outstanding while the server is loading. Local capture must skip unreadable values and session-only name tokens.
 

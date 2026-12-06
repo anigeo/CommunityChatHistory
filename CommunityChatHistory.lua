@@ -242,7 +242,8 @@ local function formatCommunityLine(style, message, sender)
         end
         by = style.senderFormat:format(label)
     end
-    local saved = ForeverCommunityLinks_HistoryBody and ForeverCommunityLinks_HistoryBody(style.club, style.stream, message)
+    local lookup = CommunityChatLinks_RestoredBody or ForeverCommunityLinks_HistoryBody
+    local saved = lookup and lookup(style.club, style.stream, message)
     local body = saved or message.content
     if ForeverCommunityLinks_DecodeMessage then
         body = ForeverCommunityLinks_DecodeMessage(body)
@@ -306,6 +307,29 @@ local function replayRow(_, _, _, _, _, _, _, _, _, _, tag)
     end
 end
 
+-- A cache reply can arrive after initial backfill. Update only rows we
+-- inserted, retaining their tag, timestamp, tab and original position.
+function CommunityChatHistory_UpdateLinkedRow(club, stream, message)
+    local key = "community:" .. club .. ":" .. stream
+    for _, line in pairs(replayRows) do
+        if line.channel == key and line.epoch == message.messageId.epoch and line.position == message.messageId.position then
+            local frame = line.frame
+            if frame and frame.historyBuffer and frame.UnpackageEntry then
+                for _, entry in frame.historyBuffer:EnumerateIndexedEntries() do
+                    if replayRow(frame:UnpackageEntry(entry)) == line then
+                        local author = message.author
+                        local sender = canaccessvalue(author) and author and displayableText(author.name) and author.name
+                        line.text = formatCommunityLine(line.style, message, sender)
+                        entry.message = line.text
+                        frame:MarkDisplayDirty()
+                        break
+                    end
+                end
+            end
+        end
+    end
+end
+
 local function insertHistory(frame, pending)
     if #pending == 0 then
         return 0
@@ -342,6 +366,7 @@ local function insertHistory(frame, pending)
         if not existing[line] then
             added = added + 1
         end
+        line.frame = frame
         replayRows[tag] = line
         frame:BackFillMessage(line.text, style.r, style.g, style.b, style.colorID, nil, nil, nil, nil, nil, tag)
     end
