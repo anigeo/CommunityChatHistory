@@ -97,13 +97,43 @@ local function watchFrames()
     end
 end
 
-local function alreadyVisible(frame, line, originalCount, matched)
-    for i = 1, originalCount do
-        local text = frame:GetMessageInfo(i)
-        if not matched[i] and displayableText(text) and text:sub(- #line.text) == line.text
-            and (line.rendered or (line.sender and text:find(line.sender, 1, true))) then
-            matched[i] = true
-            return true
+-- All streams restored to this tab see the same pre-backfill rows. Read the
+-- frame lazily, once, and narrow suffix matches before comparing whole lines.
+local function visibleMatcher(frame)
+    local texts, indexes = nil, {}
+    return function(line, matched)
+        if not texts then
+            texts = {}
+            for i = 1, frame:GetNumMessages() do
+                local text = frame:GetMessageInfo(i)
+                if displayableText(text) then texts[#texts + 1] = text end
+            end
+        end
+        local width = math.min(8, #line.text)
+        local index = indexes[width]
+        if not index then
+            index = {}
+            indexes[width] = index
+            for i, text in ipairs(texts) do
+                local suffix = text:sub(-width)
+                local bucket = index[suffix]
+                if not bucket then
+                    bucket = {}
+                    index[suffix] = bucket
+                end
+                bucket[#bucket + 1] = i
+            end
+        end
+        local candidates = index[line.text:sub(-width)]
+        if candidates then
+            for _, i in ipairs(candidates) do
+                local text = texts[i]
+                if not matched[i] and text:sub(-#line.text) == line.text
+                    and (line.rendered or (line.sender and text:find(line.sender, 1, true))) then
+                    matched[i] = true
+                    return true
+                end
+            end
         end
     end
 end
@@ -251,13 +281,12 @@ local function formatCommunityLine(style, message, sender)
     return CommunityChatHistory_FormatLine(style.prefix .. by .. body, epoch, style.club, style.stream)
 end
 
-local function collectLines(frame, messages, seen, channel, pending)
+local function collectLines(isVisible, messages, seen, channel, pending)
     local style = channelStyle(channel)
     if style.waitingForName then
         return 0, 0, true
     end
     local matched = {}
-    local count = frame:GetNumMessages()
     local restricted, empty = 0, 0
     for _, message in ipairs(messages) do
         if not canaccessvalue(message) or not canaccessvalue(message.destroyed) then
@@ -270,7 +299,7 @@ local function collectLines(frame, messages, seen, channel, pending)
                     local author = canaccessvalue(message.author) and message.author
                     local sender = author and displayableText(author.name) and author.name
                     local line = {text = message.content, sender = sender}
-                    if not alreadyVisible(frame, line, count, matched) then
+                    if not isVisible(line, matched) then
                         pending[#pending + 1] = {
                             text = formatCommunityLine(style, message, sender), style = style,
                             epoch = id.epoch, position = id.position, channel = channel,
@@ -401,9 +430,10 @@ local function refillTab(frame, subscriptions, state, report)
     end
     local pending, totalRestricted, totalEmpty = {}, 0, 0
     local waitingForName = false
+    local isVisible = visibleMatcher(frame)
     for channel, messages in pairs(streams) do
         local seen = state[channel] or {}
-        local restricted, empty, unnamed = collectLines(frame, messages, seen, channel, pending)
+        local restricted, empty, unnamed = collectLines(isVisible, messages, seen, channel, pending)
         totalRestricted = totalRestricted + restricted
         totalEmpty = totalEmpty + empty
         if report and unnamed then
@@ -479,10 +509,10 @@ local function restore()
             end
         else
             local pending, matched = {}, {}
-            local originalCount = frame:GetNumMessages()
+            local isVisible = visibleMatcher(frame)
             for _, line in ipairs(previous) do
                 if subscribed[line.channel] and not restored[id][line.channel]
-                    and not alreadyVisible(frame, line, originalCount, matched) then
+                    and not isVisible(line, matched) then
                     local sender = line.sender and ("[" .. line.sender .. "] ") or ""
                     pending[#pending + 1] = CommunityChatHistory_FormatLine(sender .. line.text, line.at)
                 end
@@ -522,6 +552,16 @@ local function checkLoginHistory()
             end)
         end
     end
+end
+
+local checkQueued = false
+local function queueHistoryCheck()
+    if checkQueued then return end
+    checkQueued = true
+    C_Timer.After(0, function()
+        checkQueued = false
+        checkLoginHistory()
+    end)
 end
 
 local events = CreateFrame("Frame")
@@ -573,7 +613,7 @@ events:SetScript("OnEvent", function(_, event, ...)
             end
         end
         if enteredWorld then
-            C_Timer.After(0, checkLoginHistory)
+            queueHistoryCheck()
         end
     end
 end)
