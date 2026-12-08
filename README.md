@@ -10,6 +10,10 @@ Restore recent Blizzard Community messages to the WoW chat tabs where you read t
 
 Restored messages include the date and channel, for example `[2026-12-02 01:44] [6. General]`. The channel number comes from the current client. A community stream named “General” can appear in your dedicated tab even though WoW’s default General **tab** is excluded.
 
+## Battle.net friend whispers
+
+Enable **Save Battle.net whisper history on this character** in the addon settings. Readable incoming and outgoing whispers received while playing are saved locally, up to 128 displayed lines across tabs for one day. Regular tabs, including General, replay their own whispers at login. Dedicated friend tabs replay when reopened if the current Battle.net friend list identifies the target. Turning the setting off deletes the saved whispers. Only the player who wants local history needs the addon.
+
 ## If a tab is empty after login
 
 Blizzard can supply chat subscriptions, channel names, and message ranges at different times. A fresh login may take longer than a UI reload. Once a subscribed stream is detected, the addon continues checking for delayed data. Check **History status** or click **Refresh history** to request another pass. Refreshing preserves previously seen message IDs so the same rows are not added again.

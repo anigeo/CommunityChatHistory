@@ -53,10 +53,36 @@ local function destination(frame, text, args)
     return key
 end
 
+local function formatLiveRow(frame, args)
+    local buffer = frame.historyBuffer
+    local entry = buffer and buffer:GetEntryAtIndex(1)
+    if not entry then return end
+    local key
+    if canaccessvalue(args) and type(args) == "table" then
+        key = channelKey(args[9]) or channelKey(args[4])
+    end
+    local club, stream
+    if key then club, stream = key:match("community:(%d+):(%d+)") end
+    local at = time()
+    -- Other AddMessage hooks may still decorate this row. Use its final
+    -- text and keep the original entry, sender link and clickable body.
+    C_Timer.After(0, function()
+        local text = entry.message
+        if not displayableText(text) or not text:find("|Hchannel:", 1, true) then return end
+        local lineID = tonumber(text:match("|Haddon:Everchat:line:(%d+)|h"))
+        local formatted = CommunityChatHistory_FormatLine(text, at, club, stream, lineID)
+        if formatted ~= text then
+            entry.message = formatted
+            frame:MarkDisplayDirty()
+        end
+    end)
+end
+
 local function capture(frame, text, _, _, _, _, _, _, event, args)
     if event ~= "CHAT_MSG_COMMUNITIES_CHANNEL" then
         return
     end
+    formatLiveRow(frame, args)
     if not readableText(text) then
         lastResult = "skipped unreadable text or a session-only name token"
         return
@@ -198,7 +224,7 @@ local function streamName(number, label, club, stream)
     end
 end
 
--- Used by Everchat for live lines and here for restored messages.
+-- Share the channel label and timestamp format between live and restored rows.
 function CommunityChatHistory_FormatLine(text, epoch, club, stream, lineID)
     local stamp = date("[%Y-%m-%d %H:%M]", epoch)
     if lineID then
@@ -208,7 +234,10 @@ function CommunityChatHistory_FormatLine(text, epoch, club, stream, lineID)
     if not displayableText(text) then
         return stamp .. text
     end
-    local first, last, number, label = text:find("|Hchannel:channel:(%d+)|h%[([^%]]+)%]|h")
+    local first, last, link, number, label = text:find("(|Hchannel:[^|]+|h)%[(%d+)%.%s*([^%]]+)%]|h")
+    if not first then
+        first, last, link, number, label = text:find("(|Hchannel:channel:(%d+)|h)%[([^%]]+)%]|h")
+    end
     if not first then
         return stamp .. text
     end
@@ -219,7 +248,7 @@ function CommunityChatHistory_FormatLine(text, epoch, club, stream, lineID)
     end
     -- Blizzard puts its own timestamp before the channel link. Replace that
     -- prefix while retaining the sender link and the message body verbatim.
-    return stamp .. ("|Hchannel:channel:%s|h[%s. %s]|h"):format(number, number, name) .. text:sub(last + 1)
+    return stamp .. ("%s[%s. %s]|h"):format(link, number, name) .. text:sub(last + 1)
 end
 
 -- Rebuild the normal chat-tab links from this historical message's IDs.
